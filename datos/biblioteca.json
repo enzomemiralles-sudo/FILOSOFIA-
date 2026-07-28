@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "rev": 1,
+  "config": {
+    "lector": "Enzo",
+    "metaPaginasDiarias": 15
+  },
+  "libros": [
+    {
+      "id": "morente-lecciones-preliminares",
+      "titulo": "Lecciones preliminares de filosofía",
+      "subtitulo": "",
+      "autor": "Manuel García Morente",
+      "anioObra": 1938,
+      "editorial": "",
+      "traductor": "",
+      "edicion": "",
+      "paginas": 0,
+      "paginaActual": 0,
+      "estado": "leyendo",
+      "corrientes": ["Historia de la filosofía", "Fenomenología"],
+      "etiquetas": ["introducción", "metafísica", "teoría del conocimiento"],
+      "fechaInicio": "",
+      "fechaFin": "",
+      "valoracion": 0,
+      "dificultad": 0,
+      "porQue": "Primera lectura sistemática de introducción a la filosofía. Morente dictó estas lecciones como curso en la Universidad Nacional de Tucumán en 1937: recorren el problema del ser y del conocer desde los presocráticos hasta Husserl y Heidegger.",
+      "balance": "",
+      "siguientes": "",
+      "capitulos": [],
+      "sesiones": [],
+      "citas": [],
+      "creado": "",
+      "actualizado": ""
+    }
+  ],
+  "conceptos": []
+}

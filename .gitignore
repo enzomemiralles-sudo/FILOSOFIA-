@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+
+# Respaldos automáticos del servidor (se regeneran solos)
+datos/respaldos/
+
+# Exportaciones a Markdown (se regeneran con `./filo exportar`)
+exportado/

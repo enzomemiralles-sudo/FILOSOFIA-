@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es" data-tema="claro">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Biblioteca de filosofía</title>
+    <link rel="stylesheet" href="/estilos.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>"
+    />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="lateral">
+        <div class="marca">
+          Biblioteca de filosofía
+          <span id="marca-lector"></span>
+        </div>
+
+        <nav class="nav" id="nav"></nav>
+
+        <div id="lateral-curso"></div>
+
+        <div class="pie-lateral">
+          <button class="boton sutil chico" id="btn-tema" title="Cambiar tema">◐ Tema</button>
+          <button class="boton sutil chico" id="btn-buscar" title="Buscar (Ctrl+K)">⌘K</button>
+          <span class="indicador-guardado" id="indicador">guardando…</span>
+        </div>
+      </aside>
+
+      <main id="principal"></main>
+    </div>
+
+    <div class="telon oculto" id="telon-modal"><div class="modal" id="modal"></div></div>
+    <div class="telon oculto" id="telon-paleta">
+      <div class="paleta">
+        <input
+          type="search"
+          id="paleta-entrada"
+          placeholder="Buscar libros, lecciones, conceptos, citas…"
+          autocomplete="off"
+        />
+        <div class="resultados" id="paleta-resultados"></div>
+      </div>
+    </div>
+
+    <div class="aviso" id="aviso"></div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

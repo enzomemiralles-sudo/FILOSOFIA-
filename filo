@@ -1,0 +1,519 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * filo — línea de comandos de la biblioteca de filosofía.
+ *
+ *   ./filo                    abre la aplicación web
+ *   ./filo sesion             registra una sesión de lectura
+ *   ./filo libro              da de alta un libro
+ *   ./filo estado             resumen rápido en la terminal
+ *   ./filo exportar           vuelca todo a Markdown en exportado/
+ *   ./filo respaldo           copia de seguridad manual
+ */
+
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+const { spawn } = require('child_process');
+const bd = require('./lib/datos');
+
+// ─── presentación ────────────────────────────────────────────────────────────
+
+const color = process.stdout.isTTY;
+const c = {
+  gris: (t) => (color ? `\x1b[90m${t}\x1b[0m` : t),
+  ambar: (t) => (color ? `\x1b[33m${t}\x1b[0m` : t),
+  fuerte: (t) => (color ? `\x1b[1m${t}\x1b[0m` : t),
+  verde: (t) => (color ? `\x1b[32m${t}\x1b[0m` : t),
+  rojo: (t) => (color ? `\x1b[31m${t}\x1b[0m` : t),
+};
+
+const ESTADOS = {
+  'por-leer': 'Por leer',
+  leyendo: 'Leyendo',
+  pausado: 'Pausado',
+  terminado: 'Terminado',
+  abandonado: 'Abandonado',
+};
+
+function barra(porcentaje, ancho = 24) {
+  const lleno = Math.round((Math.max(0, Math.min(100, porcentaje)) / 100) * ancho);
+  return c.ambar('█'.repeat(lleno)) + c.gris('░'.repeat(ancho - lleno));
+}
+
+// ─── entrada interactiva ─────────────────────────────────────────────────────
+
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+
+function preguntar(etiqueta, porDefecto = '') {
+  const sufijo = porDefecto !== '' && porDefecto !== null ? c.gris(` (${porDefecto})`) : '';
+  return new Promise((resolve) => {
+    rl.question(`  ${etiqueta}${sufijo}: `, (respuesta) => {
+      const limpia = respuesta.trim();
+      resolve(limpia === '' ? String(porDefecto ?? '') : limpia);
+    });
+  });
+}
+
+async function preguntarNumero(etiqueta, porDefecto = '') {
+  const bruta = await preguntar(etiqueta, porDefecto);
+  const n = Number(String(bruta).replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function elegir(etiqueta, opciones) {
+  if (opciones.length === 0) return null;
+  if (opciones.length === 1) return opciones[0].valor;
+  console.log('');
+  opciones.forEach((op, i) => console.log(`   ${c.ambar(String(i + 1))}. ${op.rotulo}`));
+  console.log('');
+  const bruta = await preguntar(etiqueta, '1');
+  const i = Number(bruta) - 1;
+  return opciones[i] ? opciones[i].valor : opciones[0].valor;
+}
+
+// ─── cálculos compartidos ────────────────────────────────────────────────────
+
+function paginasLeidas(libro) {
+  return (libro.sesiones || []).reduce(
+    (suma, s) => suma + Math.max(0, (Number(s.hasta) || 0) - (Number(s.desde) || 0) + 1),
+    0
+  );
+}
+
+function progreso(libro) {
+  if (!libro.paginas) return 0;
+  return Math.min(100, Math.round(((libro.paginaActual || 0) / libro.paginas) * 100));
+}
+
+function racha(datos) {
+  const dias = new Set();
+  for (const libro of datos.libros) {
+    for (const s of libro.sesiones || []) if (s.fecha) dias.add(s.fecha);
+  }
+  if (dias.size === 0) return 0;
+
+  const fecha = (d) => {
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+
+  const cursor = new Date();
+  // Si todavía no leíste hoy, la racha se cuenta desde ayer.
+  if (!dias.has(fecha(cursor))) cursor.setDate(cursor.getDate() - 1);
+
+  let total = 0;
+  while (dias.has(fecha(cursor))) {
+    total += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return total;
+}
+
+// ─── comandos ────────────────────────────────────────────────────────────────
+
+function servir() {
+  rl.close();
+  const puerto = process.argv[3] || process.env.PUERTO || '4321';
+  const hijo = spawn(process.execPath, [path.join(__dirname, 'servidor.js'), puerto], {
+    stdio: 'inherit',
+  });
+  hijo.on('exit', (codigo) => process.exit(codigo ?? 0));
+}
+
+async function altaLibro() {
+  console.log('');
+  console.log(c.fuerte('  Libro nuevo'));
+  console.log('');
+
+  const titulo = await preguntar('Título');
+  if (!titulo) {
+    console.log(c.rojo('\n  Sin título no hay libro.\n'));
+    return;
+  }
+  const autor = await preguntar('Autor');
+  const anioObra = await preguntarNumero('Año de la obra', 0);
+  const editorial = await preguntar('Editorial', '');
+  const traductor = await preguntar('Traductor', '');
+  const paginas = await preguntarNumero('Páginas totales', 0);
+  const estado = await elegir('Estado', [
+    { rotulo: 'Leyendo', valor: 'leyendo' },
+    { rotulo: 'Por leer', valor: 'por-leer' },
+    { rotulo: 'Pausado', valor: 'pausado' },
+    { rotulo: 'Terminado', valor: 'terminado' },
+  ]);
+  const corrientes = await preguntar('Corrientes (separadas por coma)', '');
+  const porQue = await preguntar('Por qué lo leés', '');
+
+  const datos = bd.leer();
+  let identificador = bd.slug(`${autor}-${titulo}`) || bd.id('libro');
+  while (datos.libros.some((l) => l.id === identificador)) identificador += '-2';
+
+  const libro = {
+    id: identificador,
+    titulo,
+    subtitulo: '',
+    autor,
+    anioObra: anioObra || null,
+    editorial,
+    traductor,
+    edicion: '',
+    paginas,
+    paginaActual: 0,
+    estado,
+    corrientes: corrientes ? corrientes.split(',').map((s) => s.trim()).filter(Boolean) : [],
+    etiquetas: [],
+    fechaInicio: estado === 'leyendo' ? bd.hoy() : '',
+    fechaFin: estado === 'terminado' ? bd.hoy() : '',
+    valoracion: 0,
+    dificultad: 0,
+    porQue,
+    balance: '',
+    siguientes: '',
+    capitulos: [],
+    sesiones: [],
+    citas: [],
+    creado: bd.ahora(),
+    actualizado: bd.ahora(),
+  };
+
+  bd.actualizar((d) => d.libros.push(libro));
+  console.log('');
+  console.log(c.verde(`  ✓ «${titulo}» agregado.`));
+  console.log(c.gris('    Cargá el índice de capítulos desde la app: ./filo'));
+  console.log('');
+}
+
+async function altaSesion() {
+  const datos = bd.leer();
+  const candidatos = datos.libros.filter((l) => l.estado === 'leyendo' || l.estado === 'pausado');
+  const lista = candidatos.length ? candidatos : datos.libros;
+
+  if (lista.length === 0) {
+    console.log(c.rojo('\n  No hay libros todavía. Empezá con: ./filo libro\n'));
+    return;
+  }
+
+  console.log('');
+  console.log(c.fuerte('  Sesión de lectura'));
+
+  const libroId = await elegir(
+    'Libro',
+    lista.map((l) => ({
+      rotulo: `${l.titulo} ${c.gris(`— ${l.autor || 's/a'} · pág. ${l.paginaActual || 0}`)}`,
+      valor: l.id,
+    }))
+  );
+  const libro = datos.libros.find((l) => l.id === libroId);
+
+  console.log('');
+  const fecha = await preguntar('Fecha', bd.hoy());
+  const desde = await preguntarNumero('Desde la página', (libro.paginaActual || 0) + 1);
+  const hasta = await preguntarNumero('Hasta la página', desde);
+  const minutos = await preguntarNumero('Minutos', 0);
+  const comentario = await preguntar('Comentario', '');
+
+  bd.actualizar((d) => {
+    const objetivo = d.libros.find((l) => l.id === libroId);
+    objetivo.sesiones.push({
+      id: bd.id('ses'),
+      fecha,
+      desde,
+      hasta,
+      minutos,
+      comentario,
+    });
+    objetivo.sesiones.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    if (hasta > (objetivo.paginaActual || 0)) objetivo.paginaActual = hasta;
+    if (!objetivo.fechaInicio) objetivo.fechaInicio = fecha;
+    if (objetivo.estado === 'por-leer' || objetivo.estado === 'pausado') objetivo.estado = 'leyendo';
+    objetivo.actualizado = bd.ahora();
+  });
+
+  const actualizado = bd.leer().libros.find((l) => l.id === libroId);
+  const paginas = Math.max(0, hasta - desde + 1);
+
+  console.log('');
+  console.log(c.verde(`  ✓ ${paginas} página(s) · ${minutos || 0} min`));
+  if (actualizado.paginas) {
+    console.log(
+      `    ${barra(progreso(actualizado))} ${progreso(actualizado)}%  ` +
+        c.gris(`(${actualizado.paginaActual}/${actualizado.paginas})`)
+    );
+  }
+  const r = racha(bd.leer());
+  if (r > 1) console.log(c.gris(`    Racha: ${r} días seguidos.`));
+  console.log('');
+
+  if (actualizado.paginas && actualizado.paginaActual >= actualizado.paginas) {
+    const cerrar = await preguntar('¿Marcar el libro como terminado? (s/n)', 's');
+    if (cerrar.toLowerCase().startsWith('s')) {
+      bd.actualizar((d) => {
+        const objetivo = d.libros.find((l) => l.id === libroId);
+        objetivo.estado = 'terminado';
+        objetivo.fechaFin = bd.hoy();
+      });
+      console.log(c.verde('\n  ✓ Terminado. Escribí el balance en la app.\n'));
+    }
+  }
+}
+
+function mostrarEstado() {
+  const datos = bd.leer();
+  const leyendo = datos.libros.filter((l) => l.estado === 'leyendo');
+  const terminados = datos.libros.filter((l) => l.estado === 'terminado');
+
+  const totalPaginas = datos.libros.reduce((s, l) => s + paginasLeidas(l), 0);
+  const totalMinutos = datos.libros.reduce(
+    (s, l) => s + (l.sesiones || []).reduce((x, ses) => x + (Number(ses.minutos) || 0), 0),
+    0
+  );
+  const totalCitas = datos.libros.reduce((s, l) => s + (l.citas || []).length, 0);
+
+  console.log('');
+  console.log(c.fuerte('  Biblioteca de filosofía'));
+  console.log(c.gris('  ─────────────────────────────────────────────'));
+  console.log('');
+
+  if (leyendo.length === 0) {
+    console.log(c.gris('  Nada en curso.'));
+  } else {
+    for (const libro of leyendo) {
+      console.log(`  ${c.fuerte(libro.titulo)} ${c.gris(`— ${libro.autor || 's/a'}`)}`);
+      if (libro.paginas) {
+        console.log(
+          `  ${barra(progreso(libro))} ${String(progreso(libro)).padStart(3)}%  ` +
+            c.gris(`pág. ${libro.paginaActual || 0} de ${libro.paginas}`)
+        );
+      } else {
+        console.log(c.gris(`  pág. ${libro.paginaActual || 0} · sin total de páginas cargado`));
+      }
+      const capsHechos = (libro.capitulos || []).filter((x) => x.estado === 'leido').length;
+      if ((libro.capitulos || []).length) {
+        console.log(c.gris(`  ${capsHechos}/${libro.capitulos.length} capítulos con apuntes`));
+      }
+      console.log('');
+    }
+  }
+
+  console.log(c.gris('  ─────────────────────────────────────────────'));
+  const horas = Math.round((totalMinutos / 60) * 10) / 10;
+  console.log(
+    `  ${datos.libros.length} libros · ${terminados.length} terminados · ` +
+      `${totalPaginas} págs · ${horas} h`
+  );
+  console.log(
+    `  ${datos.conceptos.length} conceptos · ${totalCitas} citas · racha de ${racha(datos)} día(s)`
+  );
+  console.log('');
+}
+
+// ─── exportación a Markdown ──────────────────────────────────────────────────
+
+function fm(objeto) {
+  const lineas = ['---'];
+  for (const [clave, valor] of Object.entries(objeto)) {
+    if (valor === '' || valor === null || valor === undefined) continue;
+    if (Array.isArray(valor)) {
+      if (!valor.length) continue;
+      lineas.push(`${clave}: [${valor.map((v) => JSON.stringify(String(v))).join(', ')}]`);
+    } else {
+      lineas.push(`${clave}: ${JSON.stringify(valor)}`);
+    }
+  }
+  lineas.push('---', '');
+  return lineas.join('\n');
+}
+
+function exportar() {
+  const datos = bd.leer();
+  const destino = path.join(bd.RAIZ, 'exportado');
+  fs.rmSync(destino, { recursive: true, force: true });
+  fs.mkdirSync(destino, { recursive: true });
+
+  let archivos = 0;
+  const escribir = (rutaRelativa, contenido) => {
+    const completa = path.join(destino, rutaRelativa);
+    fs.mkdirSync(path.dirname(completa), { recursive: true });
+    fs.writeFileSync(completa, contenido, 'utf8');
+    archivos += 1;
+  };
+
+  for (const libro of datos.libros) {
+    const carpeta = bd.slug(libro.titulo) || libro.id;
+
+    const ficha = [
+      fm({
+        titulo: libro.titulo,
+        autor: libro.autor,
+        anio: libro.anioObra,
+        editorial: libro.editorial,
+        traductor: libro.traductor,
+        paginas: libro.paginas,
+        pagina_actual: libro.paginaActual,
+        estado: libro.estado,
+        inicio: libro.fechaInicio,
+        fin: libro.fechaFin,
+        valoracion: libro.valoracion,
+        dificultad: libro.dificultad,
+        corrientes: libro.corrientes,
+        etiquetas: libro.etiquetas,
+      }),
+      `# ${libro.titulo}`,
+      '',
+      libro.autor ? `*${libro.autor}*` : '',
+      '',
+      libro.porQue ? `## Por qué lo leo\n\n${libro.porQue}\n` : '',
+      libro.balance ? `## Balance\n\n${libro.balance}\n` : '',
+      libro.siguientes ? `## Qué leer después\n\n${libro.siguientes}\n` : '',
+      '## Sesiones',
+      '',
+      '| Fecha | Páginas | Minutos | Comentario |',
+      '| --- | --- | --- | --- |',
+      ...(libro.sesiones || []).map(
+        (s) => `| ${s.fecha} | ${s.desde}–${s.hasta} | ${s.minutos || ''} | ${(s.comentario || '').replace(/\|/g, '\\|')} |`
+      ),
+      '',
+    ].join('\n');
+    escribir(path.join(carpeta, 'libro.md'), ficha);
+
+    for (const cap of libro.capitulos || []) {
+      const numero = String(cap.numero ?? '').padStart(2, '0');
+      const nombre = `${numero}-${bd.slug(cap.titulo) || 'capitulo'}.md`;
+      escribir(
+        path.join(carpeta, 'capitulos', nombre),
+        [
+          fm({
+            libro: libro.titulo,
+            capitulo: cap.numero,
+            titulo: cap.titulo,
+            paginas: cap.paginaInicio ? `${cap.paginaInicio}-${cap.paginaFin || ''}` : '',
+            estado: cap.estado,
+            fecha: cap.fecha,
+          }),
+          `# ${cap.numero ? `${cap.numero}. ` : ''}${cap.titulo}`,
+          '',
+          cap.resumen ? `## Resumen\n\n${cap.resumen}\n` : '',
+          cap.apuntes ? `## Apuntes\n\n${cap.apuntes}\n` : '',
+        ].join('\n')
+      );
+    }
+
+    if ((libro.citas || []).length) {
+      escribir(
+        path.join(carpeta, 'citas.md'),
+        [
+          `# Citas — ${libro.titulo}`,
+          '',
+          ...(libro.citas || []).flatMap((cita) => [
+            `> ${String(cita.texto || '').replace(/\n/g, '\n> ')}`,
+            '',
+            `— pág. ${cita.pagina || '?'}`,
+            cita.comentario ? `\n${cita.comentario}` : '',
+            '',
+            '---',
+            '',
+          ]),
+        ].join('\n')
+      );
+    }
+  }
+
+  for (const concepto of datos.conceptos) {
+    const libro = datos.libros.find((l) => l.id === concepto.libroId);
+    escribir(
+      path.join('conceptos', `${bd.slug(concepto.nombre) || concepto.id}.md`),
+      [
+        fm({
+          concepto: concepto.nombre,
+          libro: libro ? libro.titulo : '',
+          pagina: concepto.pagina,
+          etiquetas: concepto.etiquetas,
+        }),
+        `# ${concepto.nombre}`,
+        '',
+        concepto.definicion ? `> ${concepto.definicion}\n` : '',
+        concepto.desarrollo || '',
+        '',
+        (concepto.relacionados || []).length
+          ? `## Relacionados\n\n${concepto.relacionados
+              .map((rid) => {
+                const otro = datos.conceptos.find((x) => x.id === rid);
+                return otro ? `- [[${otro.nombre}]]` : null;
+              })
+              .filter(Boolean)
+              .join('\n')}\n`
+          : '',
+      ].join('\n')
+    );
+  }
+
+  console.log('');
+  console.log(c.verde(`  ✓ ${archivos} archivo(s) en exportado/`));
+  console.log(c.gris('    Se regenera entero cada vez; no edites ahí.'));
+  console.log('');
+}
+
+function respaldoManual() {
+  bd.respaldar();
+  console.log('');
+  console.log(c.verde('  ✓ Respaldo guardado en datos/respaldos/'));
+  console.log('');
+}
+
+function ayuda() {
+  console.log(`
+  ${c.fuerte('filo')} — biblioteca de filosofía
+
+    ${c.ambar('./filo')}              abre la aplicación web
+    ${c.ambar('./filo sesion')}       registra una sesión de lectura
+    ${c.ambar('./filo libro')}        da de alta un libro
+    ${c.ambar('./filo estado')}       resumen rápido acá en la terminal
+    ${c.ambar('./filo exportar')}     vuelca todo a Markdown en exportado/
+    ${c.ambar('./filo respaldo')}     copia de seguridad manual
+
+  Los datos viven en ${c.gris('datos/biblioteca.json')}.
+`);
+}
+
+// ─── despacho ────────────────────────────────────────────────────────────────
+
+async function principal() {
+  const comando = (process.argv[2] || 'servir').toLowerCase();
+  try {
+    switch (comando) {
+      case 'servir':
+      case 'abrir':
+      case 'web':
+        return servir();
+      case 'libro':
+      case 'nuevo':
+        await altaLibro();
+        break;
+      case 'sesion':
+      case 'sesión':
+      case 'leer':
+        await altaSesion();
+        break;
+      case 'estado':
+      case 'stats':
+        mostrarEstado();
+        break;
+      case 'exportar':
+        exportar();
+        break;
+      case 'respaldo':
+        respaldoManual();
+        break;
+      default:
+        ayuda();
+    }
+  } catch (err) {
+    console.error(c.rojo(`\n  Error: ${err.message}\n`));
+    process.exitCode = 1;
+  }
+  rl.close();
+}
+
+principal();
