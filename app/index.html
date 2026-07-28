@@ -47,6 +47,28 @@
 
     <div class="aviso" id="aviso"></div>
 
+    <script>
+      // Versión de escritorio: los datos van y vienen del servidor local.
+      window.MODO_ALOJADO = false;
+      window.Almacen = {
+        async cargar() {
+          const res = await fetch('/api/datos');
+          if (!res.ok) throw new Error('No se pudieron leer los datos');
+          return res.json();
+        },
+        async guardar(datos) {
+          const res = await fetch('/api/datos', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datos),
+          });
+          if (res.status === 409) return { conflicto: true };
+          const cuerpo = await res.json();
+          if (!res.ok) throw new Error(cuerpo.error || 'error al guardar');
+          return { rev: cuerpo.rev };
+        },
+      };
+    </script>
     <script src="/app.js"></script>
   </body>
 </html>

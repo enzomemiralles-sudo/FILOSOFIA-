@@ -93,7 +93,7 @@ function nid(prefijo) {
 function slug(texto) {
   return String(texto)
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -311,10 +311,15 @@ function totales() {
 
 // ─── persistencia ────────────────────────────────────────────────────────────
 
+/* El almacenamiento es intercambiable: contra el servidor local cuando corrés
+   `./filo`, contra el navegador cuando la app está publicada. `window.Almacen`
+   lo define la página antes de cargar este archivo. */
+
 async function cargar() {
-  const res = await fetch('/api/datos');
-  if (!res.ok) throw new Error('No se pudieron leer los datos');
-  S.datos = await res.json();
+  S.datos = await Almacen.cargar();
+  S.datos.libros ||= [];
+  S.datos.conceptos ||= [];
+  S.datos.config ||= { lector: '', metaPaginasDiarias: 15 };
   for (const libro of S.datos.libros) {
     libro.capitulos ||= [];
     libro.sesiones ||= [];
@@ -339,19 +344,13 @@ async function enviar() {
   S.guardando = true;
   $('#indicador').classList.add('visible');
   try {
-    const res = await fetch('/api/datos', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(S.datos),
-    });
-    const cuerpo = await res.json();
-    if (res.status === 409) {
+    const respuesta = await Almacen.guardar(S.datos);
+    if (respuesta && respuesta.conflicto) {
       avisar('Los datos cambiaron en otra ventana. Recargando…', true);
       setTimeout(() => location.reload(), 1600);
       return;
     }
-    if (!res.ok) throw new Error(cuerpo.error || 'error al guardar');
-    S.datos.rev = cuerpo.rev;
+    if (respuesta && respuesta.rev) S.datos.rev = respuesta.rev;
   } catch (err) {
     avisar(`No se pudo guardar: ${err.message}`, true);
   } finally {
@@ -1371,7 +1370,11 @@ function vistaAjustes() {
   return `
     <div class="encabezado">
       <h1>Ajustes</h1>
-      <div class="bajada">Todo se guarda en <code>datos/biblioteca.json</code>, dentro del repositorio.</div>
+      <div class="bajada">${
+        window.MODO_ALOJADO
+          ? 'Tus notas se guardan en este navegador, en este dispositivo.'
+          : 'Todo se guarda en <code>datos/biblioteca.json</code>, dentro del repositorio.'
+      }</div>
     </div>
 
     <div style="max-width:560px">
@@ -1398,11 +1401,21 @@ function vistaAjustes() {
 
       <div class="tarjeta" style="margin-top:14px">
         <h3 style="margin-bottom:8px">Respaldo</h3>
-        <p style="font-size:13.5px;color:var(--tinta-media);margin:0 0 12px">
-          El servidor guarda una copia en <code>datos/respaldos/</code> cada vez que escribís.
-          Para llevarte todo en Markdown legible: <code>./filo exportar</code>.
+        <p style="font-size:13.5px;color:var(--tinta-media);margin:0 0 12px;line-height:1.65">
+          ${
+            window.MODO_ALOJADO
+              ? `Como todo vive en este navegador, se pierde si borrás sus datos o cambiás de
+                 dispositivo. Descargá el archivo cada tanto: con él recuperás todo acá, o lo
+                 abrís en la versión de escritorio.`
+              : `El servidor guarda una copia en <code>datos/respaldos/</code> cada vez que
+                 escribís. Para llevarte todo en Markdown legible: <code>./filo exportar</code>.`
+          }
         </p>
-        <button class="boton" data-accion="descargar-json">Descargar el JSON</button>
+        <div class="fila" style="gap:8px;flex-wrap:wrap">
+          <button class="boton" data-accion="descargar-json">Descargar mis notas</button>
+          <button class="boton" data-accion="importar-json">Cargar desde un archivo</button>
+        </div>
+        <input type="file" id="entrada-archivo" accept="application/json,.json" class="oculto" />
       </div>
 
       <div class="tarjeta" style="margin-top:14px">
@@ -2235,16 +2248,12 @@ document.addEventListener('click', (ev) => {
       }
       break;
     }
-    case 'descargar-json': {
-      const blob = new Blob([JSON.stringify(S.datos, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `biblioteca-${hoyISO()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+    case 'descargar-json':
+      descargarNotas();
       break;
-    }
+    case 'importar-json':
+      $('#entrada-archivo')?.click();
+      break;
     default:
       break;
   }
@@ -2337,6 +2346,82 @@ document.addEventListener('click', (ev) => {
   }
 });
 
+// ─── llevarse y traer las notas ──────────────────────────────────────────────
+
+async function descargarNotas() {
+  const nombre = `biblioteca-filosofia-${hoyISO()}.json`;
+  const contenido = JSON.stringify(S.datos, null, 2);
+
+  // Publicada, el guardado pasa por el lector, que confirma o rechaza.
+  if (window.claude && window.claude.downloads) {
+    try {
+      await window.claude.downloads.save({ filename: nombre, data: contenido });
+      avisar('Notas descargadas');
+    } catch (err) {
+      if (err.code === 'declined') return;
+      if (err.code === 'too_large') avisar('El archivo pasa el límite de 16 MB', true);
+      else if (err.code === 'rate_limited') avisar('Esperá unos segundos y probá de nuevo', true);
+      else avisar('No se pudo descargar acá. Copiá el archivo desde la versión de escritorio.', true);
+    }
+    return;
+  }
+
+  const blob = new Blob([contenido], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  URL.revokeObjectURL(url);
+  avisar('Notas descargadas');
+}
+
+document.addEventListener('change', (ev) => {
+  if (ev.target.id !== 'entrada-archivo') return;
+  const archivo = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!archivo) return;
+
+  const lector = new FileReader();
+  lector.onerror = () => avisar('No se pudo leer el archivo', true);
+  lector.onload = () => {
+    let entrante;
+    try {
+      entrante = JSON.parse(lector.result);
+    } catch {
+      avisar('Ese archivo no es un respaldo válido', true);
+      return;
+    }
+    if (!entrante || !Array.isArray(entrante.libros)) {
+      avisar('Ese archivo no tiene la forma de un respaldo de la biblioteca', true);
+      return;
+    }
+    const actuales = S.datos.libros.length;
+    const aviso =
+      `El archivo trae ${plural(entrante.libros.length, 'libro', 'libros')} y ` +
+      `${plural((entrante.conceptos || []).length, 'concepto', 'conceptos')}.\n\n` +
+      `Va a reemplazar ${plural(actuales, 'libro', 'libros')} que tenés ahora. ¿Seguimos?`;
+    if (!confirm(aviso)) return;
+
+    const rev = S.datos.rev;
+    S.datos = entrante;
+    S.datos.rev = rev;
+    S.datos.libros ||= [];
+    S.datos.conceptos ||= [];
+    S.datos.config ||= { lector: '', metaPaginasDiarias: 15 };
+    for (const libro of S.datos.libros) {
+      libro.capitulos ||= [];
+      libro.sesiones ||= [];
+      libro.citas ||= [];
+    }
+    S.capitulosAbiertos.clear();
+    guardar({ inmediato: true });
+    render();
+    avisar('Notas cargadas');
+  };
+  lector.readAsText(archivo);
+});
+
 // ─── atajos ──────────────────────────────────────────────────────────────────
 
 document.addEventListener('keydown', (ev) => {
@@ -2370,18 +2455,24 @@ function aplicarTema(tema) {
   localStorage.setItem('tema-filosofia', tema);
 }
 
-$('#btn-tema').addEventListener('click', () => {
-  aplicarTema(document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro');
-});
+// Publicada, la página sigue el tema del lector y no lleva interruptor propio.
+const botonTema = $('#btn-tema');
+if (botonTema) {
+  botonTema.addEventListener('click', () => {
+    aplicarTema(document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro');
+  });
+}
 $('#btn-buscar').addEventListener('click', abrirPaleta);
 
 // ─── arranque ────────────────────────────────────────────────────────────────
 
 (async function iniciar() {
-  const guardado = localStorage.getItem('tema-filosofia');
-  aplicarTema(
-    guardado || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro')
-  );
+  if (!window.TEMA_PLATAFORMA) {
+    const guardado = localStorage.getItem('tema-filosofia');
+    aplicarTema(
+      guardado || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro')
+    );
+  }
 
   try {
     await cargar();

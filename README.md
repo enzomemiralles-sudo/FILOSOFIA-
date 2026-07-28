@@ -7,13 +7,31 @@ Registro de lecturas y cuaderno de notas. Dos cosas en un solo lugar:
 - **Notas**: resúmenes y apuntes por lección, citas textuales con su página, y un
   índice de conceptos que cruza todos los libros.
 
-## Empezar
+## Dos maneras de usarlo
+
+**En tu computadora** — la versión completa, con los datos versionados en git:
 
 ```bash
 ./filo
 ```
 
-Abre <http://localhost:4321>. No hay nada que instalar: sólo Node.
+Abre <http://localhost:4321>. No hay nada que instalar: sólo [Node](https://nodejs.org).
+En Windows, `node filo`.
+
+**Publicada** — se abre con un link desde cualquier dispositivo, sin instalar nada:
+
+```bash
+node construir-artefacto.js
+```
+
+Genera `web/biblioteca.html`, una sola página con todo adentro. Comparte el mismo
+CSS y el mismo JS que la versión de escritorio; lo único distinto es dónde guarda
+—en el navegador, no en el repo— y que sigue el tema del lector en vez de tener
+interruptor propio.
+
+Ojo con lo que eso implica: **las notas quedan en el navegador de cada dispositivo**
+y no se sincronizan solas. El puente entre las dos versiones es el archivo JSON, en
+*Ajustes* → «Descargar mis notas» / «Cargar desde un archivo».
 
 ## Los tres niveles de nota
 
@@ -99,9 +117,15 @@ termines de anotar.
 ## Estructura
 
 ```
-filo             línea de comandos
-servidor.js      servidor local + API sobre el JSON
-lib/datos.js     lectura y escritura atómica del archivo
-app/             la aplicación web (HTML, CSS, JS; sin dependencias)
-datos/           biblioteca.json y sus respaldos
+filo                    línea de comandos
+servidor.js             servidor local + API sobre el JSON
+lib/datos.js            lectura y escritura atómica del archivo
+app/                    la aplicación web (HTML, CSS, JS; sin dependencias)
+construir-artefacto.js  arma la versión publicable de una sola página
+web/                    la página generada
+datos/                  biblioteca.json y sus respaldos
 ```
+
+Las dos versiones comparten `app/estilos.css` y `app/app.js`. El almacenamiento es
+intercambiable: `window.Almacen` lo define cada página antes de cargar el JS, contra
+el servidor local o contra el navegador. Tocá el código una vez y sirve para las dos.
