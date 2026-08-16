@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Importaciones — {{ titulo_app }}{% endblock %}
+{% block contenido %}
+<h1>Importaciones</h1>
+<p class="sub">
+  Cada corrida deja registro de qué entró y qué no. Nada falla en silencio.
+  Para reimportar: <span class="mono">python -m militancia importar</span>.
+</p>
+
+<div class="panel desborde">
+<table>
+  <thead><tr><th>Archivo</th><th>Cuándo</th><th class="derecha">Errores</th>
+             <th class="derecha">Avisos</th><th></th></tr></thead>
+  <tbody>
+  {% for i in importaciones %}
+    <tr>
+      <td>{{ i.archivo }}</td>
+      <td class="suave chico">{{ i.cuando }}</td>
+      <td class="derecha">
+        {% if i.errores %}<span class="etiqueta error">{{ i.errores }}</span>
+        {% else %}<span class="suave">0</span>{% endif %}
+      </td>
+      <td class="derecha">
+        {% if i.avisos %}<span class="etiqueta aviso">{{ i.avisos }}</span>
+        {% else %}<span class="suave">0</span>{% endif %}
+      </td>
+      <td class="derecha"><a href="/importaciones/{{ i.id }}">ver informe</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="suave">Todavía no importaste nada.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

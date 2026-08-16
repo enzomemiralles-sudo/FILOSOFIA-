@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}{{ titulo_app }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/estilo.css">
+</head>
+<body>
+  <header class="barra">
+    <a class="marca" href="/">JUP <span>/</span> NEXO</a>
+    <nav>
+      <a href="/padron">Padrón</a>
+      <a href="/padron/apodos">Apodos</a>
+      <a href="/aulas">Aulas</a>
+      <a href="/importaciones">Importaciones</a>
+      {% for m in modulos %}<a href="{{ m.ruta }}">{{ m.titulo }}</a>{% endfor %}
+    </nav>
+  </header>
+
+  <main>
+    {% block contenido %}{% endblock %}
+  </main>
+
+  <footer>
+    Corre local. Nada se sube a ningún lado.
+  </footer>
+</body>
+</html>

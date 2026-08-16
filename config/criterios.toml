@@ -1,0 +1,63 @@
+# Criterios de asignación de aulas.
+#
+# Este archivo se edita a mano. El código NO tiene ninguno de estos valores
+# hardcodeado: si cambiás algo acá, cambia el comportamiento del asignador
+# sin tocar una línea de Python.
+
+[prioridad]
+# Materias que se cubren primero. Se matchean por CÓDIGO de materia, no por
+# texto libre: matchear "civil" o "constitucional" como texto agarra optativas
+# de CPO que no tienen nada que ver (ej. "EL ANÁLISIS ECONÓMICO DEL MOBBING").
+#
+# Códigos actuales -> 294 comisiones prioritarias sobre 1.549.
+codigos_materia = ["131", "132", "133", "134", "135", "144"]
+
+# Sólo para que se lea claro en la interfaz y en este archivo.
+[prioridad.etiquetas]
+131 = "Teoría General del Derecho"
+132 = "Teoría del Estado"
+133 = "Derechos Humanos y Garantías"
+134 = "Elementos de Derecho Constitucional"
+135 = "Elementos de Derecho Civil"
+144 = "Elementos de Análisis Económico y Financiero"
+
+[limites]
+# Tope de aulas por compañero en una misma franja.
+max_aulas_por_franja = 4
+# Si es true, las aulas de una misma franja asignadas a un compañero tienen
+# que estar todas en el mismo piso (el recorrido se hace bajando).
+exigir_mismo_piso = true
+
+[reparto]
+# Orden en que se desempata a quién se le da cada aula. Se aplica de arriba
+# hacia abajo; el primer criterio que desempata, gana.
+#   prioridad_materia      -> primero las comisiones de [prioridad]
+#   no_hecha_esta_semana   -> primero las que todavía no se hicieron
+#   menos_aulas_asignadas  -> al compañero que menos aulas lleva
+#   mismo_piso             -> preferir a quien ya tiene aulas en ese piso
+orden = [
+    "prioridad_materia",
+    "no_hecha_esta_semana",
+    "menos_aulas_asignadas",
+    "mismo_piso",
+]
+
+[modalidad]
+# Modalidades que entran al sistema. Las "Remota" quedan afuera: no tienen
+# aula física (143 de 145 no tienen aula asignada).
+se_recorren = ["Presencial", "Remota/Presencial"]
+
+[responsables]
+# Responsables de turno fijos. Los apodos se resuelven contra el padrón.
+# Hoy queda un hueco de 13:00 a 14:00 sin responsable: es a propósito,
+# el sistema lo muestra vacío en vez de inventar a alguien.
+turnos = [
+    { apodo = "Toni", desde = "07:00", hasta = "13:00" },
+    { apodo = "Isma", desde = "14:00", hasta = "19:00" },
+]
+
+[semana]
+# El bloque de la planilla de aulas tiene 4 semanas. Avanza solo cada lunes
+# a partir de esta fecha, y se puede pisar a mano desde la interfaz.
+inicio_bloque = "2026-08-10"
+cantidad_semanas = 4

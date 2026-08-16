@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block titulo %}Padrón — {{ titulo_app }}{% endblock %}
+{% block contenido %}
+<h1>Padrón de militantes</h1>
+<p class="sub">
+  La fuente de verdad. Las planillas se importan contra esto.
+  Los apodos van separados por coma; el primero es el principal.
+  <br><span class="chico">No se guardan teléfonos: los tiene cada liberado en su celular.</span>
+</p>
+
+<form method="get" class="fila-form" style="margin-bottom:1rem">
+  <input type="search" name="q" value="{{ q }}" placeholder="Buscar por nombre o apodo…" style="max-width:320px">
+  <button type="submit">Buscar</button>
+  {% if q %}<a href="/padron" class="chico suave">limpiar</a>{% endif %}
+</form>
+
+<div class="panel desborde">
+<table>
+  <thead>
+    <tr><th>Nombre</th><th>Apodos</th><th>Orga</th><th>Área</th>
+        <th class="derecha">Franjas</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for p in personas %}
+    <tr>
+      <form method="post" action="/padron/{{ p.id }}" id="f{{ p.id }}"></form>
+      <td><input form="f{{ p.id }}" type="text" name="nombre_completo" value="{{ p.nombre_completo }}"></td>
+      <td><input form="f{{ p.id }}" type="text" name="apodos" value="{{ p.apodos or '' }}"></td>
+      <td style="white-space:nowrap">
+        {% for orga in ['NEXO','JUP','REFUERZO'] %}
+        <label class="chico" style="margin-right:.4rem">
+          <input form="f{{ p.id }}" type="checkbox" name="orgas" value="{{ orga }}"
+                 {% if p.orgas and orga in p.orgas %}checked{% endif %}>{{ orga[:4] }}
+        </label>
+        {% endfor %}
+      </td>
+      <td><input form="f{{ p.id }}" type="text" name="area" value="{{ p.area or '' }}"></td>
+      <td class="derecha suave">{{ p.franjas }}</td>
+      <td>
+        <input form="f{{ p.id }}" type="hidden" name="activo" value="1">
+        <button form="f{{ p.id }}" type="submit">Guardar</button>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="suave">Sin resultados.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

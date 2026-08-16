@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block titulo %}Informe de importación — {{ titulo_app }}{% endblock %}
+{% block contenido %}
+<h1>{{ cab.archivo }}</h1>
+<p class="sub">{{ cab.cuando }} · <span class="mono chico">{{ (cab.sha256 or '')[:16] }}…</span></p>
+
+{% if resumen.hojas %}
+<h2>Por hoja</h2>
+<div class="panel desborde">
+<table>
+  <thead><tr><th>Hoja</th><th>Detalle</th></tr></thead>
+  <tbody>
+  {% for hoja, datos in resumen.hojas.items() %}
+    <tr>
+      <td><strong>{{ hoja }}</strong></td>
+      <td class="chico suave">
+        {% for k, v in datos.items() %}{% if v %}{{ k|replace('_',' ') }}=<strong>{{ v }}</strong>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if resumen.conteos %}
+<h2>Totales</h2>
+<div class="tarjetas">
+  {% for k, v in resumen.conteos.items()|sort %}
+  <div class="tarjeta"><div class="n">{{ v }}</div><div class="r">{{ k|replace('_',' ') }}</div></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2>Incidencias</h2>
+{% for (nivel, tipo), items in agrupadas.items() %}
+<details {% if nivel == 'error' %}open{% endif %}>
+  <summary>
+    <span class="etiqueta {% if nivel=='error' %}error{% elif nivel=='aviso' %}aviso{% endif %}">{{ nivel }}</span>
+    {{ tipo|replace('_',' ') }} — {{ items|length }}
+  </summary>
+  <div class="desborde">
+  <table>
+    <tbody>
+    {% for i in items[:200] %}
+      <tr>
+        <td class="mono chico suave" style="width:150px">{{ i.hoja or '' }}{% if i.fila %}:{{ i.fila }}{% endif %}</td>
+        <td class="chico">{{ i.detalle or '' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if items|length > 200 %}
+    <p class="chico suave">…y {{ items|length - 200 }} más.</p>
+  {% endif %}
+  </div>
+</details>
+{% else %}
+<div class="panel suave">Sin incidencias.</div>
+{% endfor %}
+{% endblock %}

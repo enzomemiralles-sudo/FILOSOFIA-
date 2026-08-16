@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block titulo %}Aulas — {{ titulo_app }}{% endblock %}
+{% block contenido %}
+<h1>Aulas y pisos</h1>
+<p class="sub">
+  El piso sale de la regla de <span class="mono">config/franjas.toml</span>
+  (7–60 = PB, 1xx = 1º, 2xx = 2º, 3xx = 3º). Lo que edites acá queda marcado como
+  <span class="etiqueta">csv</span> y no lo pisa la regla al reimportar.
+  También podés editar <span class="mono">{{ ruta_csv }}</span> y correr
+  <span class="mono">python -m militancia aulas-csv</span>.
+</p>
+
+<div class="panel desborde">
+<table>
+  <thead><tr><th>Aula</th><th>Piso</th><th>Referencia</th><th>Origen</th>
+             <th class="derecha">Comisiones</th><th></th></tr></thead>
+  <tbody>
+  {% for a in aulas %}
+    <tr>
+      <form method="post" action="/aulas/{{ a.codigo }}" id="a{{ loop.index }}"></form>
+      <td class="mono">{{ a.codigo }}</td>
+      <td style="max-width:90px"><input form="a{{ loop.index }}" type="text" name="piso" value="{{ a.piso or '' }}"></td>
+      <td><input form="a{{ loop.index }}" type="text" name="referencia" value="{{ a.referencia or '' }}"
+                 placeholder="ej. al fondo a la izquierda"></td>
+      <td><span class="etiqueta {% if not a.piso %}aviso{% endif %}">{{ a.origen }}</span></td>
+      <td class="derecha suave">{{ a.comisiones }}</td>
+      <td><button form="a{{ loop.index }}" type="submit">Guardar</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Comisiones sin aula ({{ huerfanas|length }})</h2>
+<p class="sub">
+  Son presenciales y la planilla no dice en qué aula caen, ni siquiera recalculando
+  la búsqueda contra la hoja <span class="mono">AULAS</span>. Quedan acá listadas en vez
+  de descartarse en silencio.
+</p>
+<div class="panel desborde">
+<table>
+  <thead><tr><th>Hoja</th><th>Comisión</th><th>Materia</th><th>Modalidad</th><th>Horario</th></tr></thead>
+  <tbody>
+  {% for h in huerfanas %}
+    <tr>
+      <td class="chico suave">{{ h.hoja }}</td>
+      <td class="mono">{{ h.comision or '—' }}</td>
+      <td class="chico">{{ h.materia or '—' }}</td>
+      <td class="chico">{{ h.modalidad }}</td>
+      <td class="chico suave">{{ h.horario_texto or '—' }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="suave">Ninguna. Todas las comisiones presenciales tienen aula.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block contenido %}
+<h1>Estado del sistema</h1>
+<p class="sub">Lo que hay cargado ahora mismo en <span class="mono">datos/militancia.db</span>.</p>
+
+{% if estado.pendientes %}
+<div class="aviso-caja">
+  Hay <strong>{{ estado.pendientes }}</strong> apodos de la grilla que el sistema no puede
+  resolver solo. Hasta que los resuelvas, esas personas no cuentan como presentes.
+  <a href="/padron/apodos">Resolverlos ahora →</a>
+</div>
+{% endif %}
+
+<h2>Padrón</h2>
+<div class="tarjetas">
+  <div class="tarjeta"><div class="n">{{ estado.personas }}</div><div class="r">personas</div></div>
+  <div class="tarjeta"><div class="n">{{ estado.apodos }}</div><div class="r">apodos</div></div>
+  <div class="tarjeta"><div class="n">{{ estado.presencias }}</div><div class="r">presencias en grilla</div></div>
+  <div class="tarjeta {% if estado.pendientes %}ojo{% endif %}">
+    <div class="n">{{ estado.pendientes }}</div><div class="r">apodos sin resolver</div>
+  </div>
+</div>
+
+<h2>Oferta de aulas</h2>
+<div class="tarjetas">
+  <div class="tarjeta"><div class="n">{{ estado.comisiones }}</div><div class="r">comisiones importadas</div></div>
+  <div class="tarjeta"><div class="n">{{ estado.se_recorren }}</div><div class="r">se recorren</div></div>
+  <div class="tarjeta"><div class="n">{{ estado.prioritarias }}</div><div class="r">prioritarias</div></div>
+  <div class="tarjeta"><div class="n">{{ estado.tramos }}</div><div class="r">tramos (comisión × día)</div></div>
+  <div class="tarjeta"><div class="n">{{ estado.aulas }}</div><div class="r">aulas</div></div>
+  <div class="tarjeta {% if estado.aulas_sin_piso %}ojo{% endif %}">
+    <div class="n">{{ estado.aulas_sin_piso }}</div><div class="r">aulas sin piso</div>
+  </div>
+  <div class="tarjeta {% if estado.huerfanas %}ojo{% endif %}">
+    <div class="n">{{ estado.huerfanas }}</div><div class="r">comisiones sin aula</div>
+  </div>
+</div>
+
+<h2>Últimas importaciones</h2>
+<div class="panel desborde">
+  <table>
+    <thead><tr><th>Archivo</th><th>Cuándo</th><th></th></tr></thead>
+    <tbody>
+      {% for i in importaciones %}
+      <tr>
+        <td>{{ i.archivo }}</td>
+        <td class="suave chico">{{ i.cuando }}</td>
+        <td class="derecha"><a href="/importaciones/{{ i.id }}">ver informe</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="suave">
+        Todavía no importaste nada. Corré <span class="mono">python -m militancia importar</span>.
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

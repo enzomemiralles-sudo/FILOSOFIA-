@@ -1,0 +1,33 @@
+# Franjas horarias y estructura del edificio.
+
+[franjas]
+# Franjas de referencia para la asignación de aulas.
+referencia = ["07:00", "08:30", "10:00", "11:30", "14:00", "15:30", "17:00", "18:30", "20:00"]
+
+# Días que se cubren. Sábado queda afuera (28 comisiones, sin gente en la facu).
+dias = ["Lunes", "Martes", "Miercoles", "Jueves", "Viernes"]
+
+# Horarios de comisiones que caen fuera de las franjas de referencia.
+# 21:30 (61 comisiones), 13:00 (11), 09:00 (3), 12:00 (1).
+# Se importan igual y quedan marcadas como no cubribles, pero no se asignan.
+cubrir_fuera_de_franja = false
+
+[grilla]
+# La grilla de presencia va de 03:00 a 22:30 en franjas de 30 minutos.
+# Se carga todos los fines de semana para la semana siguiente.
+paso_minutos = 30
+desde = "03:00"
+hasta = "22:30"
+
+[pisos]
+# Regla para derivar el piso a partir del número de aula.
+# Cubre 106 de las 107 aulas en uso. La única excepción es "TRADU",
+# que se completa a mano en datos/aulas.csv.
+#
+# Formato: [desde, hasta, etiqueta]
+rangos = [
+    [7, 60, "PB"],
+    [100, 199, "1"],
+    [200, 299, "2"],
+    [300, 399, "3"],
+]

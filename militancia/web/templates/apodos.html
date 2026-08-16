@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block titulo %}Apodos a resolver — {{ titulo_app }}{% endblock %}
+{% block contenido %}
+<h1>Apodos a resolver</h1>
+<p class="sub">
+  Estos apodos aparecen en la grilla pero el sistema no sabe con seguridad a quién apuntan.
+  <strong>No los adivina.</strong> Los <span class="etiqueta aviso">ambiguo</span> matchean con
+  más de una persona; los <span class="etiqueta">desconocido</span> no están en el padrón.
+</p>
+
+<div class="fila-form" style="margin-bottom:1rem">
+  <a href="?mostrar=pendiente"><button {% if mostrar=='pendiente' %}class="principal"{% endif %}>Pendientes</button></a>
+  <a href="?mostrar=resuelto"><button {% if mostrar=='resuelto' %}class="principal"{% endif %}>Resueltos</button></a>
+  <a href="?mostrar=ignorado"><button {% if mostrar=='ignorado' %}class="principal"{% endif %}>Ignorados</button></a>
+  <a href="?mostrar=todos"><button {% if mostrar=='todos' %}class="principal"{% endif %}>Todos</button></a>
+  <form method="post" action="/padron/apodos/reaplicar" style="margin-left:auto">
+    <button type="submit" class="principal">Reaplicar grilla</button>
+  </form>
+</div>
+<p class="chico suave" style="margin:-.5rem 0 1rem">
+  Resolver un apodo lo carga en el padrón, pero las presencias ya estaban calculadas.
+  Cuando termines, tocá <strong>Reaplicar grilla</strong> para que esas menciones cuenten.
+</p>
+
+{% for it in items %}
+<div class="panel">
+  <div class="fila-form" style="justify-content:space-between">
+    <div>
+      <strong class="mono" style="font-size:1.05rem">{{ it.token }}</strong>
+      <span class="etiqueta {% if it.tipo=='ambiguo' %}aviso{% endif %}">{{ it.tipo }}</span>
+      <span class="suave chico">{{ it.ocurrencias }} menciones · {{ it.contexto }}</span>
+    </div>
+    <div>
+      {% if it.estado != 'pendiente' %}
+        <span class="etiqueta {% if it.estado=='resuelto' %}ok{% endif %}">{{ it.estado }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if it.estado == 'pendiente' %}
+  <form method="post" action="/padron/apodos/{{ it.id }}" style="margin-top:.7rem">
+    <div style="margin-bottom:.5rem">
+      {% if it.candidatos %}
+        <div class="chico suave" style="margin-bottom:.25rem">Puede ser cualquiera de estas:</div>
+        {% for c in it.candidatos %}
+          <button type="submit" name="persona_id" value="{{ c.id }}"
+                  formaction="/padron/apodos/{{ it.id }}" class="sugerencia"
+                  onclick="this.form.accion.value='asignar'">{{ c.nombre }}</button>
+        {% endfor %}
+      {% elif it.sugerencias %}
+        <div class="chico suave" style="margin-bottom:.25rem">¿Alguna de estas?</div>
+        {% for s in it.sugerencias %}
+          <button type="submit" name="persona_id" value="{{ s.id }}" class="sugerencia"
+                  onclick="this.form.accion.value='asignar'">
+            {{ s.nombre }}{% if s.apodo %} <span class="p">({{ s.apodo }})</span>{% endif %}
+          </button>
+        {% endfor %}
+      {% endif %}
+    </div>
+    <input type="hidden" name="accion" value="asignar">
+    <div class="fila-form">
+      <button type="submit" onclick="this.form.accion.value='nueva'">
+        Es alguien nuevo: darlo de alta como «{{ it.token }}»
+      </button>
+      <button type="submit" class="tenue" onclick="this.form.accion.value='ignorar'">
+        Ignorar
+      </button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% else %}
+<div class="panel suave">Nada para mostrar acá.</div>
+{% endfor %}
+{% endblock %}
