@@ -1,0 +1,31 @@
+# Datos reales de la organización: nombres, apodos y teléfonos de compañeros.
+# NO se commitean NUNCA. Viven sólo en la máquina local.
+datos/
+*.xlsx
+*.xls
+
+# Base de datos y respaldos
+*.db
+*.sqlite
+*.sqlite3
+backups/
+
+# Secretos
+.env
+.env.*
+!.env.example
+
+# Exports de WhatsApp
+*.txt.export
+exports/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Sistema
+.DS_Store
+Thumbs.db
